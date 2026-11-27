@@ -8,7 +8,7 @@
  * 收口在 storage 层：savePlan 完成分支 + logPlanCheckIn 首次打卡，
  * UI 快切 / AI update_plan / 提醒直达打卡全路径自动生效。
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import './setup.js'
 import {
   savePlan, getPlanList, logPlanCheckIn, getRawList
@@ -17,6 +17,15 @@ import { getDiaryList } from '../utils/storage/diary.js'
 
 const DAY_MS = 86400000
 const NOW = new Date(2026, 9, 12, 15, 0, 0, 0).getTime()
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 /** 拼一个分阶段计划树：根 + 2 阶段 + 阶段一下 1 个周检查点 */
 function seedLearningTree() {

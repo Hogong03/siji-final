@@ -36,13 +36,20 @@ describe('身体维度：countSportDiaries（运动标签口径）', () => {
   beforeEach(() => { uni.clearStorageSync() })
 
   it('命中「健康/运动/篮球」任一标签计入，其他标签不算，软删不算', () => {
-    uni.setStorageSync('diary_2026-10', JSON.stringify([
-      diary(new Date(NOW - 2 * DAY_MS).getTime(), ['健康']).rec,
-      diary(new Date(NOW - 3 * DAY_MS).getTime(), ['篮球', '朋友']).rec,
-      diary(new Date(NOW - 4 * DAY_MS).getTime(), ['工作']).rec,
-      diary(new Date(NOW - 5 * DAY_MS).getTime(), ['运动']).rec
-    ]))
-    const d = new Date(NOW)
+    const samples = [
+      diary(new Date(NOW - 2 * DAY_MS).getTime(), ['健康']),
+      diary(new Date(NOW - 3 * DAY_MS).getTime(), ['篮球', '朋友']),
+      diary(new Date(NOW - 4 * DAY_MS).getTime(), ['工作']),
+      diary(new Date(NOW - 5 * DAY_MS).getTime(), ['运动'])
+    ]
+    const recordsByMonth = new Map()
+    for (const { month, rec } of samples) {
+      if (!recordsByMonth.has(month)) recordsByMonth.set(month, [])
+      recordsByMonth.get(month).push(rec)
+    }
+    for (const [month, records] of recordsByMonth) {
+      uni.setStorageSync('diary_' + month, JSON.stringify(records))
+    }
     // 上周五~本周四窗口内的运动记录（NOW-2/3/5 三条命中，NOW-4 是工作标签不算）
     expect(countSportDiaries(new Date(NOW - 5 * DAY_MS).getTime(), NOW + DAY_MS)).toBe(3)
   })
