@@ -18,6 +18,7 @@ import {
   copyContentUriToSandbox, REQ_PICK_FILE, UPLOAD_DIR
 } from '../utils/files/android-picker.js'
 import { readPickedFile } from '../utils/files/index.js'
+import { buildFileContext, fileCardText } from '../utils/files/file-text.js'
 import { pickOneFile, appPickRoute, APP_PICK_HINT } from '../utils/files/picker.js'
 
 const PDF_META = { name: '真题.pdf', size: 4096, mime: 'application/pdf' }
@@ -226,7 +227,14 @@ function fakePlus(options = {}) {
     if (name === 'java.io.BufferedReader' || name === 'java.io.InputStreamReader') {
       return function () {
         let served = 0
-        this.readLine = () => (served++ < (options.textLines || 0) ? 'line' + served : null)
+        this.readLine = () => {
+          if (options.lineContents) {
+            if (served < options.lineContents.length) return options.lineContents[served++]
+            if (options.readLineFails) throw new Error('readLine denied')
+            return null
+          }
+          return served++ < (options.textLines || 0) ? 'line' + served : null
+        }
         this.close = () => {}
       }
     }
@@ -348,8 +356,36 @@ describe('3.7.6：路径归一并能拷成功 / 文本兜底 / 失败可定位',
     expect(r.pick.inlineText).toContain('line1')
     expect(r.pick.path).toBe('')
     const read = await readPickedFile(r.pick)
+    expect(r.pick.inlineTextComplete).toBe(true)
+    expect(read.rangeHint).toBe('')
     expect(read.ok).toBe(true)
     expect(read.text).toContain('line1')
+  })
+
+  it.each([
+    ['行数上限', ['[[FIRST]]', ...Array(40000).fill(''), '[[LAST]]']],
+    ['长度上限', ['[[FIRST]]', ' '.repeat(200001), '[[LAST]]']]
+  ])('原生直读超过%s即使清洗后很短也标为部分', async (_, lineContents) => {
+    const { plus: fake } = fakePlus({ lineContents })
+    global.plus = fake
+    const picked = await pickFileViaAndroid()
+    expect(picked.pick.inlineTextComplete).toBe(false)
+    const result = await readPickedFile(picked.pick)
+    expect(result).toMatchObject({ ok: true, text: '[[FIRST]]', lines: 1, truncated: true, rangeHint: '仅发送已读取部分' })
+    expect(fileCardText(result)).toContain('\n仅发送已读取部分')
+    expect(buildFileContext(result)).toContain('[[FIRST]]\n\n（仅发送已读取部分）')
+    expect(buildFileContext(result)).not.toContain('[[LAST]]')
+  })
+
+  it('原生读取中断且无其他可用路径时按读取失败处理', async () => {
+    const { plus: fake } = fakePlus({
+      readFails: true, noByteBuffer: true, channelMoves: 0, verifySize: 0,
+      lineContents: ['[[FIRST]]'], readLineFails: true
+    })
+    global.plus = fake
+    const picked = await pickFileViaAndroid()
+    expect(picked).toMatchObject({ ok: false, reason: expect.stringContaining('拷贝失败') })
+    expect(picked.pick).toBeUndefined()
   })
 
   it('二进制文件拷贝失败：如实报错并带上失败阶段', async () => {

@@ -61,7 +61,7 @@ export function truncateFileText(s, limit) {
   const cut = text.lastIndexOf('\n', max)
   const keep = cut > max * 0.6 ? cut : max
   return {
-    text: text.substring(0, keep) + '\n\n（文件过长，已截断，共 ' + text.length + ' 字）',
+    text: text.substring(0, keep),
     truncated: true,
     length: text.length,
     kept: keep
@@ -74,6 +74,18 @@ export function countLines(s) {
   return String(s).split('\n').length
 }
 
+/** 输入区与消息气泡共用文件卡文案。 */
+export function fileCardText(file) {
+  if (!file) return ''
+  if (file.ok === false) return file.reason || '读不了这个文件'
+  const parts = [file.name || '文件']
+  if (file.sizeText) parts.push(file.sizeText)
+  if (file.lines) parts.push(file.lines + ' 行')
+  const label = parts.join(' · ')
+  const hint = file.rangeHint || (file.truncated ? '已截断' : '')
+  return hint ? label + '\n' + hint : label
+}
+
 /**
  * 拼成给模型看的文件块
  * 形如：`[文件 六级真题.pdf · 12.3 KB · 共 420 行]` + 正文
@@ -81,9 +93,12 @@ export function countLines(s) {
  * @returns {string}
  */
 export function buildFileContext(file) {
-  if (!file || !file.text) return ''
+  if (!file) return ''
+  if (file.context) return file.context
+  if (!file.text) return ''
   const head = '[文件 ' + (file.name || '未命名') + ']'
-  return head + '\n' + file.text
+  const hint = file.rangeHint ? '\n\n（' + file.rangeHint + '）' : ''
+  return head + '\n' + file.text + hint
 }
 
 /**

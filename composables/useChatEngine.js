@@ -99,10 +99,14 @@ export function useChatEngine() {
       ? sendOpts.appendInstruction.trim()
       : ''
     // 3.6.0 读文件：正文只进本次请求与消息的 fileText 字段，不写进 content（气泡里用户原话保持原样）
-    const fileInfo = (sendOpts && sendOpts.file && sendOpts.file.ok && sendOpts.file.text) ? sendOpts.file : null
+    const file = sendOpts?.file
+    const fileInfo = file?.ok && (file.text || file.context) ? file : null
     const fileContext = fileInfo ? buildFileContext(fileInfo) : ''
     const fileMeta = fileInfo
-      ? { name: fileInfo.name || '文件', sizeText: fileInfo.sizeText || '', lines: fileInfo.lines || 0, truncated: !!fileInfo.truncated }
+      ? {
+          name: fileInfo.name || '文件', sizeText: fileInfo.sizeText || '', lines: fileInfo.lines || 0,
+          truncated: !!fileInfo.truncated, rangeHint: fileInfo.rangeHint || ''
+        }
       : null
     const plainMessage = composeFileMessage(fileContext, sendInstr ? `${message}\n\n${sendInstr}` : message)
     currentSuggestions.value = []
@@ -350,7 +354,8 @@ export function useChatEngine() {
           displayQueue = ''
           queuedTotal = 0
           if (rafId) { caf(rafId); rafId = null }
-        }
+        },
+        { preserveMessage: !!fileContext }
       )
       clearTimeout(overallTimer)
 

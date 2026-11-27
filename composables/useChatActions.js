@@ -119,8 +119,9 @@ export async function retryLastMessage(store, handleSend, options = {}, inputAre
     const meta = lastUserMsg.file || {}
     retryOptions = Object.assign({}, options, {
       file: {
-        ok: true, text: lastUserMsg.fileText, name: meta.name || '文件',
-        sizeText: meta.sizeText || '', lines: meta.lines || 0, truncated: !!meta.truncated
+        ok: true, context: lastUserMsg.fileText, name: meta.name || '文件',
+        sizeText: meta.sizeText || '', lines: meta.lines || 0, truncated: !!meta.truncated,
+        rangeHint: meta.rangeHint || ''
       }
     })
   }

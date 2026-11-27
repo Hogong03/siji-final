@@ -32,9 +32,11 @@ export function isRetryableError(result) {
  * @param {string} originalMessage - 原始用户消息
  * @param {Function} updateLastMessage - store.updateLastMessage
  * @param {Object} stopSignal - { stopped: boolean }
+ * @param {Function} [onRetry]
+ * @param {{ preserveMessage?: boolean }} [options]
  * @returns {Object} { result, streamedText }
  */
-export async function retryStreamWithBackoff(streamFn, originalMessage, updateLastMessage, stopSignal, onRetry) {
+export async function retryStreamWithBackoff(streamFn, originalMessage, updateLastMessage, stopSignal, onRetry, options = {}) {
   let result = await streamFn(originalMessage)
   let streamedText = ''
 
@@ -68,8 +70,8 @@ export async function retryStreamWithBackoff(streamFn, originalMessage, updateLa
     let simplifiedMsg = originalMessage
     let retryHint = ''
     if (streamRetry === 2) {
-      // 图片两步组合消息（含 [图片识别结果]）必须整体保留，否则重试会丢失图片描述
-      simplifiedMsg = originalMessage.includes('[图片识别结果]')
+      // 附件正文和图片识别结果都必须随重试完整保留。
+      simplifiedMsg = options.preserveMessage || originalMessage.includes('[图片识别结果]')
         ? originalMessage
         : originalMessage.replace(/^\[[^\]]+\]\s*/g, '').trim().substring(0, 100)
       retryHint = '（请简短回复）'

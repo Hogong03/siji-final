@@ -23,6 +23,7 @@ import {
   docStatusText, resolveDocConfig, listDocBackends, getDocBackendId, setDocBackend
 } from '../utils/files/index.js'
 import { buildChatHistory } from '../utils/ai/chatHistoryBuilder.js'
+import { retryStreamWithBackoff } from '../utils/ai/streamRetry.js'
 
 let originals = {}
 
@@ -205,7 +206,7 @@ describe('文件正文加工', () => {
     expect(r).toBe('第一行\n\n\n第二行')
   })
 
-  it('截断：短的原样返回，长的切在换行处并标注', () => {
+  it('截断：短的原样返回，长的按换行切出正文并单独统计', () => {
     const short = truncateFileText('abc', 10)
     expect(short.truncated).toBe(false)
     expect(short.text).toBe('abc')
@@ -214,8 +215,8 @@ describe('文件正文加工', () => {
     const r = truncateFileText(lines, 100)
     expect(r.truncated).toBe(true)
     expect(r.kept).toBeLessThanOrEqual(100)
-    expect(r.text).toContain('已截断')
-    expect(r.text).toContain('共 ' + lines.length + ' 字')
+    expect(r.text).toBe(lines.slice(0, r.kept))
+    expect(r.length).toBe(lines.length)
   })
 
   it('默认上限是 8000 字，与 read_url 的截断口径一致', () => {
@@ -362,12 +363,45 @@ describe('readPickedFile', () => {
     expect(r.reason).toContain('读不到')
   })
 
-  it('超长文本截断，卡片上标已截断', async () => {
-    stubLocalFile('行内容\n'.repeat(3000))
+  it('8,001 单元样本按实际换行切点标明范围，文件头和提示不计入正文', async () => {
+    const head = '[[FIRST]]'
+    const tail = '[[LAST]]'
+    const text = head.padEnd(7800, 'x') + '\n' + tail.padStart(200, 'x')
+    const hint = '仅发送前 7,800 个 UTF-16 单元'
+    expect(text.length).toBe(8001)
+    stubLocalFile(text)
     const r = await readPickedFile({ name: '长.txt', path: 'a.txt' })
-    expect(r.ok).toBe(true)
-    expect(r.truncated).toBe(true)
-    expect(fileCardText(r)).toContain('已截断')
+    expect(r).toMatchObject({ ok: true, truncated: true, lines: 1, rangeHint: hint })
+    expect(r.text).toBe(text.slice(0, 7800))
+    expect(fileCardText(r)).toBe('长.txt · 1 行\n' + hint)
+    expect(buildFileContext(r)).toBe('[文件 长.txt]\n' + r.text + '\n\n（' + hint + '）')
+  })
+
+  it('完整短文本省略范围提示并保留首尾标记', async () => {
+    const text = '[[FIRST]]\n中间内容\n[[LAST]]'
+    stubLocalFile(text)
+    const r = await readPickedFile({ name: '短.log', path: 'a.log' })
+    expect(r).toMatchObject({ ok: true, truncated: false, rangeHint: '', text })
+    expect(fileCardText(r)).toBe('短.log · 3 行')
+    expect(buildFileContext(r)).toBe('[文件 短.log]\n' + text)
+  })
+
+  it('连续两次自动重试时文件块始终完整出现一次', async () => {
+    const file = { name: '长.log', text: '[[FIRST]]'.padEnd(7800, 'x'), rangeHint: '仅发送前 7,800 个 UTF-16 单元' }
+    const input = composeFileMessage(buildFileContext(file), '读一下这个文件')
+    const send = vi.fn()
+      .mockResolvedValueOnce({ _emptyReply: true })
+      .mockResolvedValueOnce({ _emptyReply: true })
+      .mockResolvedValueOnce({ reply: '合成回复' })
+    vi.useFakeTimers()
+    try {
+      const result = retryStreamWithBackoff(send, input, vi.fn(), { stopped: false }, undefined, { preserveMessage: true })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect((await result).result.reply).toBe('合成回复')
+      expect(send.mock.calls).toEqual([[input], [input], [input + '（请简短回复）']])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -19,6 +19,7 @@ import { isDark } from '@/utils/theme.js'
 import { fontRpx } from '@/utils/font-scale.js'
 import { usePressHold } from '@/composables/usePressHold.js'
 import { previewImage } from '@/utils/image.js'
+import { fileCardText } from '@/utils/files/file-text.js'
 
 const props = defineProps({
   message: { type: Object, required: true },
@@ -56,15 +57,7 @@ function onBriefingAction(btn) {
 }
 
 /** 文件卡文案：名称 · 大小 · 行数（3.6.0 读文件） */
-const fileLabel = computed(() => {
-  const f = props.message?.file
-  if (!f) return ''
-  const parts = [f.name || '文件']
-  if (f.sizeText) parts.push(f.sizeText)
-  if (f.lines) parts.push(f.lines + ' 行')
-  if (f.truncated) parts.push('已截断')
-  return parts.join(' · ')
-})
+const fileLabel = computed(() => fileCardText(props.message?.file))
 
 /** 点击图片预览 */
 function onImageTap() {

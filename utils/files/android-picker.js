@@ -346,27 +346,33 @@ function copyViaChannel(input, absPath) {
 /**
  * 策略三：文本直读（不需要字节数组，也不需要 channel）
  * 只对文本类文件有意义，作为兜底 —— 拷不进去也至少能把 txt / md / csv 读进来
- * @returns {string|null}
+ * @returns {{ text: string, complete: boolean }|null}
  */
 function readUriAsText(input) {
+  let reader
   try {
     importInstance(input)
     const BufferedReader = importSafe('java.io.BufferedReader')
     const InputStreamReader = importSafe('java.io.InputStreamReader')
     if (!BufferedReader || !InputStreamReader) return null
-    const reader = importInstance(new BufferedReader(new InputStreamReader(input, 'UTF-8')))
+    reader = importInstance(new BufferedReader(new InputStreamReader(input, 'UTF-8')))
     const lines = []
-    let line = null
-    let guard = 0
-    while ((line = invokeSafe(reader, 'readLine')) != null && guard < 40000) {
-      lines.push(String(line))
-      guard++
-      if (lines.join('\n').length > 200000) break
+    let length = 0
+    while (true) {
+      const line = invokeSafe(reader, 'readLine')
+      // Java null 表示已到文件末尾。桥接调用失败会返回 undefined。
+      if (line === null) return { text: lines.join('\n'), complete: true }
+      if (line === undefined) return null
+      if (lines.length === 40000) return { text: lines.join('\n'), complete: false }
+      const text = String(line)
+      length += text.length + (lines.length > 0 ? 1 : 0)
+      lines.push(text)
+      if (length > 200000) return { text: lines.join('\n'), complete: false }
     }
-    invokeSafe(reader, 'close')
-    return lines.join('\n')
   } catch (e) {
     return null
+  } finally {
+    invokeSafe(reader, 'close')
   }
 }
 
@@ -462,10 +468,15 @@ export function copyContentUriToSandbox(uri, relPath, opts = {}) {
 
     // 文本兜底：无论拷贝成没成，文本类文件都留一份 inlineText
     let text = null
+    let textComplete = true
     if (opts.wantsText) {
       const o3 = openContentStream(uri)
       if (o3.input) {
-        try { text = readUriAsText(o3.input) } catch (e) { /* 文本兜底失败不影响结论 */ }
+        const read = readUriAsText(o3.input)
+        if (read) {
+          text = read.text
+          textComplete = read.complete
+        }
         closeQuiet(o3)
       }
     }
@@ -483,7 +494,7 @@ export function copyContentUriToSandbox(uri, relPath, opts = {}) {
           stage = 'plusio-text-only'
         }
       }
-      resolve({ ok: ok, bytes: ok ? size : bytes, text: text, stage: stage, verified: size, openStage: firstOpenStage })
+      resolve({ ok: ok, bytes: ok ? size : bytes, text, textComplete, stage: stage, verified: size, openStage: firstOpenStage })
     })
   })
 }
@@ -538,7 +549,8 @@ export function pickFileViaAndroid() {
                 mime: meta.mime,
                 path: rel,
                 absPath: plus.io.convertLocalFileSystemURL(rel),
-                inlineText: cp.text || ''
+                inlineText: cp.text || '',
+                inlineTextComplete: cp.textComplete
               }
               if (cp.ok) { done({ ok: true, pick: base }); return }
               // 拷贝没成：文本类还有 inlineText 兜底（含 plus.io 直读那条路）

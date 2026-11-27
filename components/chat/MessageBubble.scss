@@ -729,3 +729,4 @@ html.theme-dark {
   .bubble.user .bubble-file-name { color: #000000; }
 }
 /* #endif */
+.bubble-file-name { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

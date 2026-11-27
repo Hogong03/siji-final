@@ -305,7 +305,7 @@ defineExpose({ reset, setText, getImage: () => selectedImage.value, resetImage: 
 		</view>
 		<view v-if="selectedFile" class="img-preview">
 			<text class="file-badge">文件</text>
-			<text class="img-preview-label">{{ fileLabel }}</text>
+			<text class="img-preview-label file-preview-label">{{ fileLabel }}</text>
 			<view class="img-preview-del" @tap="clearFile"><view class="del-dot"><text>×</text></view></view>
 		</view>
 
@@ -373,6 +373,7 @@ defineExpose({ reset, setText, getImage: () => selectedImage.value, resetImage: 
 }
 .img-preview-thumb { width: 80rpx; height: 80rpx; border-radius: 8rpx; flex-shrink: 0; }
 .img-preview-label { flex: 1; font-size: 26rpx; color: #71717A; }
+.file-preview-label { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .file-badge {
 	font-size: 22rpx; color: #71717A; flex-shrink: 0;
 	border: 1rpx solid #E4E4E7; border-radius: 6rpx; padding: 2rpx 8rpx;

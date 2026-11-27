@@ -5,7 +5,7 @@
  * 文本类走本地直读（零配置、三端一致）；二进制文档走解析后端（见 doc-parse.js）。
  */
 import { logger } from '@/utils/logger.js'
-import { classifyFile, checkSize, formatBytes, baseNameOf, extOf } from './file-types.js'
+import { classifyFile, checkSize, formatBytes, baseNameOf } from './file-types.js'
 import { readLocalText } from './local-io.js'
 import { cleanFileText, looksBinary, truncateFileText, countLines } from './file-text.js'
 import { parseDocument } from './doc-parse.js'
@@ -53,7 +53,7 @@ export function readPickedFile(pick) {
     if (looksBinary(cleaned)) {
       return Promise.resolve(Object.assign({ ok: false, reason: '这不是文本文件（可能是改了后缀的二进制文件）' }, base))
     }
-    return Promise.resolve(finish(cleaned, base))
+    return Promise.resolve(finish(cleaned, base, p.inlineTextComplete !== false))
   }
 
   if (kind === 'document') {
@@ -80,25 +80,21 @@ export function readPickedFile(pick) {
 }
 
 /** 截断 + 统计，统一出口 */
-function finish(text, base) {
+function finish(text, base, complete = true) {
   const t = truncateFileText(text)
+  let rangeHint = ''
+  if (!complete) {
+    rangeHint = '仅发送已读取部分'
+  } else if (t.truncated) {
+    const kept = String(t.kept).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    rangeHint = '仅发送前 ' + kept + ' 个 UTF-16 单元'
+  }
   return Object.assign({}, base, {
     ok: true,
     text: t.text,
     lines: countLines(t.text),
-    truncated: t.truncated,
+    truncated: !complete || t.truncated,
+    rangeHint,
     reason: ''
   })
-}
-
-/** 界面展示用的一句话（读成功后的附件条） */
-export function fileCardText(result) {
-  if (!result) return ''
-  if (!result.ok) return result.reason || '读不了这个文件'
-  const ext = extOf(result.name)
-  const parts = [result.name]
-  if (result.sizeText) parts.push(result.sizeText)
-  if (result.lines) parts.push(result.lines + ' 行')
-  if (result.truncated) parts.push('已截断')
-  return parts.join(' · ') + (ext ? '' : '')
 }
