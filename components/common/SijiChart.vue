@@ -23,6 +23,7 @@ const props = defineProps({
     default: () => ['#000000', '#059669', '#F59E0B', '#DC2626', '#0EA5E9', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316', '#6B7280']
   },
   label: { type: String, default: '' },
+  ringTotal: { type: Boolean, default: false },
   value: { type: Number, default: 0 },
   showAxis: { type: Boolean, default: true },
   barWidth: { type: Number, default: 0 },
@@ -38,8 +39,11 @@ const canvasId = 'siji_chart_' + Math.random().toString(36).substr(2, 9)
 const instance = getCurrentInstance()
 
 let ctx = null
+let canvasSize = null
+let mountTimer = null
 let timer = null
 let curProgress = 1
+let unmounted = false
 
 function rpx2px(rpx) {
   try {
@@ -66,8 +70,8 @@ function cancelFrame(id) {
 function draw(progress) {
   if (!ctx) return
   curProgress = progress
-  const w = rpx2px(680)
-  const h = rpx2px(props.height)
+  const w = canvasSize?.width || rpx2px(props.type === 'ring' ? props.height : 680)
+  const h = canvasSize?.height || rpx2px(props.height)
   renderChart(ctx, props.type, { ...props, dark: chartDark.value, progress }, w, h, rpx2px)
 }
 
@@ -87,28 +91,36 @@ function play() {
   timer = nextFrame(tick)
 }
 
-function ensureCtx() {
-  if (!ctx) ctx = uni.createCanvasContext(canvasId, instance?.proxy)
-  return ctx
+function measureAndPlay() {
+  if (unmounted) return
+  const query = uni.createSelectorQuery().in(instance?.proxy)
+  query.select('#' + canvasId).boundingClientRect(rect => {
+    if (unmounted) return
+    canvasSize = rect?.width > 0 && rect?.height > 0 ? rect : null
+    if (!ctx) ctx = uni.createCanvasContext(canvasId, instance?.proxy)
+    play()
+  }).exec()
 }
 
 onMounted(() => {
-  nextTick(() => setTimeout(() => {
-    if (ensureCtx()) play()
-  }, 50))
+  mountTimer = setTimeout(measureAndPlay, 50)
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
+  clearTimeout(mountTimer)
   if (timer) { cancelFrame(timer); timer = null }
+  ctx = null
 })
 
 // 数据 / 类型 / 数值变化：重放入场
-watch(() => props.data, () => nextTick(() => { if (ensureCtx()) play() }), { deep: true })
-watch(() => props.value, () => nextTick(() => { if (ensureCtx()) play() }))
-watch(() => props.type, () => nextTick(() => { if (ensureCtx()) play() }))
+watch(() => props.data, () => nextTick(play), { deep: true })
+watch(() => props.value, () => nextTick(play))
+watch(() => props.type, () => nextTick(play))
+watch(() => props.height, () => nextTick(measureAndPlay))
 // 主题 / 配色变化：不重播，按当前进度重绘
-watch(chartDark, () => nextTick(() => { if (ensureCtx()) draw(curProgress) }))
-watch(() => props.colors, () => nextTick(() => { if (ensureCtx()) draw(curProgress) }), { deep: true })
+watch(chartDark, () => nextTick(() => draw(curProgress)))
+watch(() => props.colors, () => nextTick(() => draw(curProgress)), { deep: true })
 </script>
 
 <template>

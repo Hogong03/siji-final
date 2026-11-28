@@ -61,7 +61,7 @@ function clamp01(v) {
 function drawRing(ctx, w, h, pad, props, rpx2px, P, progress) {
 	const cx = w / 2
 	const cy = h / 2
-	const radius = Math.min(w, h) / 2 - pad.top - 10
+	const radius = Math.max(1, Math.min(w, h) / 2 - pad.top - 10)
 	const innerRadius = radius * 0.62
 
 	const data = props.data.filter(d => d.value > 0)
@@ -73,7 +73,7 @@ function drawRing(ctx, w, h, pad, props, rpx2px, P, progress) {
 		ctx.setStrokeStyle(P.axis)
 		ctx.stroke()
 		ctx.setFillStyle(P.empty)
-		ctx.setFontSize(rpx2px(26))
+		ctx.setFontSize(Math.min(rpx2px(26), radius * 0.4))
 		ctx.setTextAlign('center')
 		ctx.setTextBaseline('middle')
 		ctx.fillText('暂无数据', cx, cy)
@@ -111,16 +111,21 @@ function drawRing(ctx, w, h, pad, props, rpx2px, P, progress) {
 	// 中心文字随进度收尾淡入
 	const textAlpha = clamp01((progress - 0.55) / 0.45)
 	if (textAlpha > 0) {
+		const title = props.label || ''
+		const countText = (props.ringTotal ? total : data.length) + ' 项'
+		const textWidth = innerRadius * 1.65
 		ctx.setGlobalAlpha(textAlpha)
-		ctx.setFillStyle(P.text)
-		ctx.setFontSize(rpx2px(36))
 		ctx.setTextAlign('center')
 		ctx.setTextBaseline('middle')
-		ctx.fillText(props.label || '', cx, cy - rpx2px(10))
 
-		ctx.setFillStyle(P.subText)
-		ctx.setFontSize(rpx2px(22))
-		ctx.fillText(data.length + ' 项', cx, cy + rpx2px(20))
+		if (title) {
+			ctx.setFillStyle(P.text)
+			ctx.setFontSize(Math.min(rpx2px(36), textWidth / title.length, innerRadius * 0.75))
+			ctx.fillText(title, cx, cy - innerRadius / 3)
+		}
+		ctx.setFillStyle(title ? P.subText : P.text)
+		ctx.setFontSize(Math.min(rpx2px(title ? 22 : 28), textWidth / countText.length, innerRadius * 0.75))
+		ctx.fillText(countText, cx, title ? cy + innerRadius / 3 : cy)
 		ctx.setGlobalAlpha(1)
 	}
 }
@@ -152,20 +157,20 @@ function drawBar(ctx, w, h, pad, props, rpx2px, P, progress) {
 
 	const groupCount = data.length
 	const groupWidth = chartW / groupCount
-	const barGap = 3
-
 	data.forEach((item, i) => {
 		const x = pad.left + i * groupWidth
-		// 入场：每根（组）依次从基线生长，前 8 根有级联，easeOut 减速
-		const groupLocal = easeOut(clamp01((progress - i * 0.05) / 0.7))
+		// 前 8 组依次入场，其余共享最后一组延迟，全部在动画结束前绘制完整。
+		const delay = Math.min(i, 7) * 0.04
+		const groupLocal = easeOut(clamp01((progress - delay) / 0.7))
 
 		if (props.groupMode && Array.isArray(item.values)) {
 			const subCount = item.values.length
-			const totalBarWidth = groupWidth - barGap * 2
-			const barW = (totalBarWidth - barGap * (subCount - 1)) / subCount
-
+			const gapCount = subCount + 1
+			const barGap = Math.min(3, groupWidth / (2 * gapCount))
+			const barW = (groupWidth - barGap * gapCount) / subCount
 			if (groupLocal > 0) {
 				item.values.forEach((val, j) => {
+					if (val <= 0) return
 					const barH = (val / maxVal) * chartH * groupLocal
 					const bx = x + barGap + j * (barW + barGap)
 					const by = h - pad.bottom - barH
@@ -176,7 +181,7 @@ function drawBar(ctx, w, h, pad, props, rpx2px, P, progress) {
 			}
 		} else {
 			const val = item.value || 0
-			if (groupLocal > 0) {
+			if (groupLocal > 0 && val > 0) {
 				const barH = (val / maxVal) * chartH * groupLocal
 				const barW = props.barWidth > 0 ? rpx2px(props.barWidth) : groupWidth * 0.5
 				const bx = x + (groupWidth - barW) / 2

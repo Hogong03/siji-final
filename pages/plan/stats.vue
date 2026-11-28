@@ -44,6 +44,16 @@ const {
   loadPlans
 } = usePlanStats()
 
+const trendChartData = computed(() => {
+  const days = trendData.value
+  if (!days.some(day => day.created > 0 || day.done > 0)) return []
+  const last = days.length - 1
+  return days.map((day, i) => ({
+    label: i === 0 || (last - i) % 5 === 0 ? day.label : '',
+    values: [day.created, day.done]
+  }))
+})
+
 onMounted(() => { loadPlans() })
 
 function setRange(v) {
@@ -118,7 +128,7 @@ function heatmapColor(count) {
         <text class="card-title">优先级分布</text>
         <view class="chart-with-legend">
           <view class="ring-side">
-            <SijiChart type="ring" :dark="isDark" :data="darkRing(priorityDist).map(p => ({ value: p.count, color: p.color }))" label="优先级" :height="200" />
+            <SijiChart type="ring" :dark="isDark" :data="darkRing(priorityDist).map(p => ({ value: p.count, color: p.color }))" :height="200" ring-total />
           </view>
           <view class="legend-side">
             <view v-for="p in priorityDist" :key="p.label" class="mini-legend">
@@ -135,7 +145,7 @@ function heatmapColor(count) {
         <text class="card-title">状态分布</text>
         <view class="chart-with-legend">
           <view class="ring-side">
-            <SijiChart type="ring" :dark="isDark" :data="darkRing(statusDist).map(s => ({ value: s.count, color: s.color }))" label="状态" :height="200" />
+            <SijiChart type="ring" :dark="isDark" :data="darkRing(statusDist).map(s => ({ value: s.count, color: s.color }))" :height="200" ring-total />
           </view>
           <view class="legend-side">
             <view v-for="s in statusDist" :key="s.label" class="mini-legend">
@@ -150,8 +160,8 @@ function heatmapColor(count) {
       <!-- ④ 30天趋势 -->
       <view class="card">
         <text class="card-title">近30天趋势</text>
-        <SijiChart type="bar" :dark="isDark" :data="trendData.map(d => ({ label: d.label, values: [d.created, d.done] }))" :group-mode="true" :colors="trendColors" :height="160" />
-        <view class="trend-legend">
+        <SijiChart type="bar" :dark="isDark" :data="trendChartData" :group-mode="true" :colors="trendColors" :height="160" />
+        <view v-if="trendChartData.length" class="trend-legend">
           <view class="legend-item"><view class="legend-dot created" /><text class="legend-text">新建</text></view>
           <view class="legend-item"><view class="legend-dot done" /><text class="legend-text">完成</text></view>
         </view>
