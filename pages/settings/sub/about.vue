@@ -7,7 +7,18 @@
 		ref
 	} from 'vue'
 	import SijiIcon from '@/components/common/SijiIcon.vue'
+	import { getVersion } from '@/utils/version-check.js'
 
+	function getAboutVersion() {
+		// #ifdef APP-PLUS
+		if (typeof plus !== 'undefined' && plus.os?.name === 'Android' && plus.runtime?.version) {
+			return plus.runtime.version
+		}
+		// #endif
+		return getVersion()
+	}
+
+	const appVersion = getAboutVersion()
 	const activeTab = ref('about')
 
 	const tabs = [{
@@ -60,7 +71,7 @@
 			<view v-if="activeTab === 'about'" class="content-section card-list-stagger">
 				<view class="hero panel-in">
 					<text class="hero-name">思迹</text>
-					<text class="hero-version">v1.2.0</text>
+					<text class="hero-version">v{{ appVersion }}</text>
 					<text class="hero-tagline">AI 生活助手 · 对话记录每一天</text>
 				</view>
 
