@@ -50,6 +50,17 @@ const sizeRpx = computed(() => {
   return (SIZES[props.size] || 32) + 'rpx'
 })
 
+const iconStyle = computed(() => {
+  const style = { width: sizeRpx.value, height: sizeRpx.value }
+  // #ifdef APP-PLUS
+  if (typeof plus !== 'undefined' && plus.os?.name === 'Android') {
+    // 图标已按主题选图，阻止 Android WebView 再次反色。
+    style.colorScheme = 'only light'
+  }
+  // #endif
+  return style
+})
+
 /** 颜色语义分组 */
 const tone = computed(() => {
   const c = String(props.color || '').trim().toUpperCase()
@@ -81,7 +92,7 @@ const imgOpacity = computed(() => (tone.value === 'secondary' ? (isDark.value ? 
   <view
     class="siji-icon"
     :class="['siji-icon--' + tone]"
-    :style="{ width: sizeRpx, height: sizeRpx }"
+    :style="iconStyle"
   >
     <image class="siji-icon-img" :src="currentSrc" mode="aspectFit" :style="{ opacity: imgOpacity }" />
   </view>
