@@ -190,8 +190,17 @@ export function useChatEngine() {
     let displayQueue = ''
     let queuedTotal = 0
     let rafId = null
+    let displayClosed = false
     const raf = typeof requestAnimationFrame !== 'undefined' ? requestAnimationFrame : (fn) => setTimeout(fn, 16)
     const caf = typeof cancelAnimationFrame !== 'undefined' ? cancelAnimationFrame : (id) => clearTimeout(id)
+    const closeDisplay = () => {
+      displayClosed = true
+      displayQueue = ''
+      if (rafId !== null) {
+        caf(rafId)
+        rafId = null
+      }
+    }
 
     // P1 发送中状态行：开始计时（try 内所有出口都会在 finally 停止）
     startSendTimer()
@@ -298,7 +307,7 @@ export function useChatEngine() {
       // 逐字推送函数 — 用 rAF 节流，每帧推一个字符组
       let scrollTickCounter = 0
       function pumpDisplay() {
-        if (!displayQueue) { rafId = null; return }
+        if (displayClosed || !displayQueue) { rafId = null; return }
         // 每帧推送 1-3 个字符（模拟打字机效果）
         const n = displayQueue.length > 800 ? 16 : displayQueue.length > 400 ? 10 : displayQueue.length > 200 ? 6 : displayQueue.length > 50 ? 3 : 1
         lastDisplayed += displayQueue.slice(0, n)
@@ -330,6 +339,7 @@ export function useChatEngine() {
         (msg) => chatRequestStream(
           msg || combinedMessage, store.conversationId, cfg,
           (chunk) => {
+            if (displayClosed) return
             streamedText += chunk
             // 每次 chunk 到达都尝试提取
             const displayText = extractReplyFromStream(streamedText)
@@ -338,7 +348,7 @@ export function useChatEngine() {
               displayQueue += displayText.slice(queuedTotal)
               queuedTotal = displayText.length
               sendStage.value = 'streaming'
-              if (!rafId) rafId = raf(pumpDisplay)
+              if (rafId === null) rafId = raf(pumpDisplay)
             }
           },
           chatHistory
@@ -353,14 +363,14 @@ export function useChatEngine() {
           lastDisplayed = ''
           displayQueue = ''
           queuedTotal = 0
-          if (rafId) { caf(rafId); rafId = null }
+          if (rafId !== null) { caf(rafId); rafId = null }
         },
         { preserveMessage: !!fileContext }
       )
       clearTimeout(overallTimer)
 
-      // 最后刷新 — 把剩余队列全部推出
-      if (rafId) { caf(rafId); rafId = null }
+      // 关闭显示队列，再用累计文本一次性刷新正文。
+      closeDisplay()
       const finalText = extractReplyFromStream(streamedText)
       lastDisplayed = finalText
       queuedTotal = finalText.length
@@ -533,7 +543,7 @@ export function useChatEngine() {
         loading: false, failed: true
       })
     } finally {
-      if (rafId) { caf(rafId); rafId = null }
+      closeDisplay()
       // 流式期间会话被切换 — 将已生成内容回写原会话，避免残留 loading 气泡
       if (store.activeConversationId !== sendConvId) {
         const partialContent = lastDisplayed || streamedText || ''

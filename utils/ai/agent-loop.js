@@ -185,12 +185,13 @@ export async function runAgentLoop(store, message, conversationId, cfg, history,
       if (onChunk && content) {
         const chars = content.split('')
         const baseGroup = content.length > 150 ? 12 : 5
-        for (let i = 0; i < chars.length; i += baseGroup + Math.floor(Math.random() * 4)) {
+        for (let i = 0; i < chars.length;) {
           const groupSize = Math.min(baseGroup + Math.floor(Math.random() * 4), chars.length - i)
           onChunk(chars.slice(i, i + groupSize).join(''))
-          const lastChar = chars[Math.min(i + groupSize - 1, chars.length - 1)]
+          const lastChar = chars[i + groupSize - 1]
           const delay = /[。！？\n]/.test(lastChar) ? 40 : /[，、；：]/.test(lastChar) ? 25 : 8
           await new Promise(r => setTimeout(r, delay))
+          i += groupSize
         }
       }
       // 4.20.1：写记录被截断 → 在最终回复末尾追加提示
